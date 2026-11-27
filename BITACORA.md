@@ -122,3 +122,14 @@ Una entrada por sesión de trabajo: fecha, tiempo dedicado, qué se hizo, proble
 - Claude escribió el cifrado, la interfaz nueva y las correcciones; se verificaron con pruebas automáticas (Playwright) y en el log del servidor se comprobó que el texto del chat ya no es legible.
 
 **Ajuste (caché del navegador y actualización en la VM):** tras actualizar, el navegador seguía mostrando la interfaz vieja. Había dos causas: en la VM `git pull` se abortó porque había copias de archivos hechas a mano (por `scp`) que chocaban con las del repositorio, y además el navegador podía usar `app.js` guardado en caché. Ahora `/` se sirve con `Cache-Control: no-cache` y `app.js`/`estilos.css` llevan `?v=<huella>` (SHA-256 corto de la interfaz); `/salud` muestra `version_web` para comprobar qué versión tiene cada nodo. En la VM, desde ahora solo se actualiza con `git pull`.
+
+---
+
+## Sesión 6 — 24 de noviembre de 2026 (revisión del avance con el profesor)
+
+**Retroalimentación del profesor**
+- Preguntó por qué usar Caddy si el video ya va P2P. Respuesta: el P2P solo cubre medios y archivos; la página y la señalización siguen necesitando servidor, y el navegador exige HTTPS para usar cámara y micrófono. Caddy es la entrada única: termina el TLS (en Azure con Let's Encrypt), balancea entre nodo1 y nodo2 y saca de la rotación un nodo caído; los nodos no se exponen.
+- Pidió que, al desplegar en Azure, haya una interfaz de control para ver el comportamiento de Incus: se usará **Incus UI** (`incus-ui-canonical`), la interfaz web oficial que sirve el propio demonio de Incus (instancias, consumo de CPU/memoria/disco, redes, consola y registros).
+
+**Qué se hizo**
+- Script `scripts/instalar_incus_ui.sh`: agrega el repositorio Zabbly (el de Ubuntu no trae la interfaz), instala `incus` e `incus-ui-canonical` y activa `core.https_address :8443`. Se prueba primero en la VM local y luego se incluirá en el despliegue de Azure.
