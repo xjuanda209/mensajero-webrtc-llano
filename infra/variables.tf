@@ -45,3 +45,22 @@ variable "ice_servers" {
   type        = string
   default     = "[{\"urls\": \"stun:stun.l.google.com:19302\"}]"
 }
+
+variable "memoria_nodo" {
+  description = "Límite de memoria de cada contenedor"
+  type        = string
+  default     = "512MiB"
+}
+
+variable "turn_urls" {
+  description = "URLs del servidor TURN propio separadas por coma (vacío = sin TURN). Ej: turn:midominio:3478?transport=udp,turn:midominio:3478?transport=tcp"
+  type        = string
+  default     = ""
+}
+
+variable "turn_secret" {
+  description = "Secreto compartido con coturn (use-auth-secret) para generar credenciales temporales"
+  type        = string
+  default     = ""
+  sensitive   = true
+}

@@ -21,13 +21,15 @@ write_files:
     permissions: "0644"
 %{ endfor ~}
   - path: /etc/mensajero.env
-    permissions: "0644"
+    permissions: "0640"
     content: |
       NODO_NOMBRE=${nombre}
       NODO_PAR=${par}
       PUERTO=${puerto}
       PYTHONUNBUFFERED=1
       ICE_SERVERS='${ice_servers}'
+      TURN_URLS=${turn_urls}
+      TURN_SECRET=${turn_secret}
   - path: /etc/systemd/system/mensajero.service
     permissions: "0644"
     content: |

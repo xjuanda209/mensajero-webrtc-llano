@@ -1,0 +1,123 @@
+#cloud-config
+# VM de Azure para el Mensajero WebRTC.
+# Al primer arranque: swap, coturn (TURN), Incus + Incus UI (repo Zabbly), Terraform,
+# y despliegue de nodo1, nodo2 y pasarela con el Terraform del repositorio.
+# Progreso: sudo tail -f /var/log/despliegue-mensajero.log
+
+package_update: true
+packages:
+  - git
+  - curl
+  - gnupg
+  - coturn
+
+swap:
+  filename: /swapfile
+  size: 2G
+
+write_files:
+  # ---------------- TURN (coturn): relevo de medios cuando el P2P directo no es posible
+  - path: /etc/turnserver.conf
+    permissions: "0640"
+    content: |
+      listening-port=3478
+      fingerprint
+      # Credenciales temporales: el servidor de señalización firma usuario+clave con este secreto
+      use-auth-secret
+      static-auth-secret=${turn_secret}
+      realm=${fqdn}
+      server-name=${fqdn}
+      # La VM está detrás del NAT de Azure: IP pública / IP privada
+      external-ip=${ip_publica}/${ip_privada}
+      min-port=49160
+      max-port=49200
+      no-cli
+      no-multicast-peers
+      no-tlsv1
+      no-tlsv1_1
+      # No permitir que el TURN se use para entrar a redes internas
+      denied-peer-ip=10.0.0.0-10.255.255.255
+      denied-peer-ip=172.16.0.0-172.31.255.255
+      denied-peer-ip=192.168.0.0-192.168.255.255
+      denied-peer-ip=127.0.0.0-127.255.255.255
+      total-quota=100
+      stale-nonce=600
+      syslog
+  - path: /etc/default/coturn
+    content: |
+      TURNSERVER_ENABLED=1
+
+  # ---------------- Inicialización de Incus: escucha en 8443 (API + Incus UI) y pool de disco
+  - path: /root/incus-preseed.yaml
+    content: |
+      config:
+        core.https_address: '[::]:8443'
+      storage_pools:
+        - name: default
+          driver: dir
+      profiles:
+        - name: default
+          devices:
+            root:
+              path: /
+              pool: default
+              type: disk
+
+%{ if cert_ui != "" ~}
+  # Certificado del navegador para entrar a la Incus UI (el mismo que en la VM local)
+  - path: /root/incus-ui.crt
+    content: |
+      ${indent(6, cert_ui)}
+%{ endif ~}
+
+  # ---------------- Despliegue completo
+  - path: /opt/despliegue-mensajero.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -euxo pipefail
+      export DEBIAN_FRONTEND=noninteractive
+
+      echo "== 1. Incus + Incus UI"
+      mkdir -p /etc/apt/keyrings
+      curl -fsSL https://pkgs.zabbly.com/key.asc -o /etc/apt/keyrings/zabbly.asc
+      # Repositorio Zabbly (el de Ubuntu no trae incus-ui-canonical). Se escribe después de
+      # tener la llave para no romper el apt-get update inicial de cloud-init.
+      printf 'Enabled: yes\nTypes: deb\nURIs: https://pkgs.zabbly.com/incus/stable\nSuites: noble\nComponents: main\nArchitectures: amd64\nSigned-By: /etc/apt/keyrings/zabbly.asc\n' > /etc/apt/sources.list.d/zabbly-incus-stable.sources
+      apt-get update
+      apt-get install -y incus incus-ui-canonical
+      incus admin init --preseed < /root/incus-preseed.yaml
+      usermod -aG incus-admin ${usuario}
+      if [ -s /root/incus-ui.crt ]; then incus config trust add-certificate /root/incus-ui.crt; fi
+
+      echo "== 2. TURN"
+      systemctl enable coturn
+      systemctl restart coturn
+
+      echo "== 3. Terraform"
+      curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --batch --yes --dearmor -o /usr/share/keyrings/hashicorp.gpg
+      echo "deb [signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com noble main" > /etc/apt/sources.list.d/hashicorp.list
+      apt-get update
+      apt-get install -y terraform
+
+      echo "== 4. Proyecto"
+      rm -rf /opt/mensajero-webrtc-llano
+      git clone --depth 1 --branch ${rama} ${repositorio} /opt/mensajero-webrtc-llano
+      cat > /opt/mensajero-webrtc-llano/infra/terraform.tfvars <<'FIN'
+      dominio      = "${fqdn}"
+      tls_interno  = false
+      memoria_nodo = "384MiB"
+      turn_urls    = "turn:${fqdn}:3478?transport=udp,turn:${fqdn}:3478?transport=tcp"
+      turn_secret  = "${turn_secret}"
+      FIN
+      chmod 600 /opt/mensajero-webrtc-llano/infra/terraform.tfvars
+
+      echo "== 5. Contenedores (nodo1, nodo2, pasarela)"
+      cd /opt/mensajero-webrtc-llano/infra
+      terraform init -input=false
+      terraform apply -auto-approve -input=false
+
+      echo "== LISTO: https://${fqdn}  (panel: https://${fqdn}:8443)"
+
+runcmd:
+  - [bash, -c, "/opt/despliegue-mensajero.sh > /var/log/despliegue-mensajero.log 2>&1"]

@@ -31,7 +31,7 @@ resource "incus_profile" "nodo" {
   description = "Nodo de senalizacion del mensajero"
   config = {
     "limits.cpu"    = "1"
-    "limits.memory" = "512MiB"
+    "limits.memory" = var.memoria_nodo
   }
   device {
     name = "root"
@@ -67,6 +67,8 @@ resource "incus_instance" "nodo" {
       cliente_b64  = local.cliente_b64
       web          = local.web
       ice_servers  = var.ice_servers
+      turn_urls    = var.turn_urls
+      turn_secret  = var.turn_secret
     })
   }
 

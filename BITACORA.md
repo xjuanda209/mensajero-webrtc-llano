@@ -133,3 +133,21 @@ Una entrada por sesión de trabajo: fecha, tiempo dedicado, qué se hizo, proble
 
 **Qué se hizo**
 - Script `scripts/instalar_incus_ui.sh`: agrega el repositorio Zabbly (el de Ubuntu no trae la interfaz), instala `incus` e `incus-ui-canonical` y activa `core.https_address :8443`. Se prueba primero en la VM local y luego se incluirá en el despliegue de Azure.
+- Incus UI funcionando en la VM local (`https://192.168.56.20:8443`, Incus 7.6 de Zabbly): muestra nodo1, nodo2 y pasarela en estado *Running* (captura en `docs/capturas/incus_ui_instancias.png`).
+- Problema encontrado: tras crear el certificado, la UI seguía en "Login". Diagnóstico con `https://IP:8443/1.0` → `"auth":"untrusted"`: Chrome había guardado la elección "Cancelar" del primer cuadro de certificado y ya no lo enviaba. Solución: abrir en Edge (o en ventana de incógnito) y elegir el certificado "Incus UI … (Browser Generated)". La autenticación es por certificado de cliente TLS: solo el navegador con ese certificado puede administrar Incus.
+- La VM mostraba `watchdog: BUG: soft lockup` (CPU congelada por minutos) tras días encendida y suspensiones del PC; se le asignaron 2 CPU y paravirtualización KVM. Esto explica parte de los cortes y congelamientos vistos en las pruebas de 4 personas.
+
+---
+
+## Sesión 7 — 28-29 de noviembre de 2026 (fase de nube: Azure)
+
+**Qué se hizo**
+- Activación de Azure for Students (100 USD de crédito, sin tarjeta; vence el 19/07/2027).
+- `infra/azure/`: Terraform con `azurerm` → grupo de recursos, red virtual, IP pública estática con nombre DNS, NSG, VM Ubuntu 24.04 `Standard_B2als_v2` y apagado automático diario. La VM se autoconfigura con cloud-init: Incus + Incus UI, coturn, Terraform y despliegue del mismo `infra/` del proyecto con dominio real y Let's Encrypt.
+- Arquitectura de dos niveles de Terraform: `azurerm` crea la máquina en la nube; dentro, el provider `lxc/incus` crea los contenedores. El código de los contenedores es el mismo en local y en la nube.
+- TURN con credenciales temporales: nuevo `servidores_ice()` en el servidor; variables `turn_urls`, `turn_secret` y `memoria_nodo` en `infra/`.
+- Se validaron ambas configuraciones con `terraform validate` y se comprobó que el cloud-init generado es YAML válido y que el script de despliegue no tiene errores de sintaxis.
+
+**Problemas en la VM local**
+- Disco lleno (`No space left on device`) al instalar el Azure CLI: el volumen lógico solo usaba 9,8 de 13,25 GB. Se extendió con `lvextend` + `resize2fs` y se limitaron los registros del sistema a 200 MB (había 458 MB de journal acumulado).
+- Decisión: el Azure CLI y Terraform para Azure se ejecutan desde Windows, para no cargar la VM local.

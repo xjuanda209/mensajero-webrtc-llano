@@ -91,6 +91,43 @@ Opcional, para evitar la advertencia del certificado: `incus file pull pasarela/
 | 3478/udp | STUN público (local) / coturn (nube, pendiente) | Descubrimiento de candidatos ICE |
 | UDP efímeros | entre navegadores | WebRTC: SRTP (medios) y SCTP/DTLS (datos) |
 
+## Despliegue en Azure (usuarios reales)
+
+`infra/azure/` crea con Terraform (`azurerm`) una VM Ubuntu 24.04 (Standard_B2als_v2: 2 vCPU, 4 GB) con IP pública y nombre DNS `<etiqueta>.<region>.cloudapp.azure.com`. Al arrancar, cloud-init:
+
+1. instala **Incus + Incus UI** (repo Zabbly) y registra el certificado del navegador;
+2. instala y configura **coturn** (TURN en 3478 UDP/TCP, relevo 49160-49200/UDP) con credenciales temporales (`use-auth-secret`);
+3. instala Terraform, clona este repositorio y ejecuta `infra/` con `dominio = <FQDN>`, `tls_interno = false` (Caddy obtiene el certificado de **Let's Encrypt**) y los datos del TURN.
+
+Firewall (NSG): 80/443 y TURN abiertos; **22 (SSH) y 8443 (Incus UI) solo desde la IP del administrador**. Apagado automático diario a las 23:00 (hora de Colombia).
+
+Desde Windows (PowerShell):
+```
+winget install Microsoft.AzureCLI
+winget install Hashicorp.Terraform
+ssh-keygen -t ed25519                     # si aún no tienes llave
+az login
+$env:ARM_SUBSCRIPTION_ID = (az account show --query id -o tsv)
+cd infra/azure
+copy terraform.tfvars.example terraform.tfvars   # ajustar región y certificado
+terraform init
+terraform apply
+```
+La instalación dentro de la VM tarda 8-15 minutos (`terraform output ver_progreso`). Encender/apagar: `terraform output encender_apagar`. Borrar todo: `terraform destroy`.
+
+Credenciales TURN: el servidor de señalización entrega en `/config` un usuario `expiración:mensajero` y una clave `HMAC-SHA1(secreto, usuario)` válida 6 horas; el secreto nunca llega al navegador.
+
+## Panel de control (Incus UI)
+
+Interfaz web oficial de Incus (`incus-ui-canonical`) para ver y administrar los contenedores: estado, consumo de CPU/memoria/disco, redes, consola y registros.
+
+```
+bash scripts/instalar_incus_ui.sh        # en el anfitrión de Incus (agrega el repo Zabbly)
+```
+Abrir `https://<IP>:8443`, elegir *Login with TLS*, generar el certificado, registrar el `.crt` con `incus config trust add-certificate incus-ui.crt` e importar el `.pfx` en el navegador. Si la UI sigue pidiendo login, comprobar `https://<IP>:8443/1.0` (`"auth":"trusted"`) y abrir en una ventana nueva (Edge o incógnito) para que el navegador vuelva a preguntar por el certificado.
+
+![Incus UI](docs/capturas/incus_ui_instancias.png)
+
 ## Seguridad
 
 - Chat 1:1 cifrado de extremo a extremo: ECDH P-256 + HKDF-SHA-256 → AES-256-GCM (WebCrypto). El servidor solo reenvía texto cifrado. Botón del candado: código de seguridad de 60 cifras para comparar con el contacto.

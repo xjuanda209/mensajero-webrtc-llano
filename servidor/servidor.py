@@ -34,6 +34,24 @@ PUERTO = int(os.environ.get("PUERTO", "8080"))
 WEB = Path(os.environ.get("WEB_DIR", Path(__file__).with_name("web")))
 # Servidores ICE que se entregan al navegador (en la nube se agrega el TURN propio).
 ICE = json.loads(os.environ.get("ICE_SERVERS", '[{"urls": "stun:stun.l.google.com:19302"}]'))
+# TURN propio (nube): credenciales temporales con el mecanismo "REST API" de coturn
+# (use-auth-secret). El secreto vive solo en el servidor; al navegador se le entrega un
+# usuario "expiracion:mensajero" y una clave HMAC-SHA1 que deja de servir en TURN_TTL segundos.
+TURN_SECRET = os.environ.get("TURN_SECRET", "")
+TURN_URLS = [u.strip() for u in os.environ.get("TURN_URLS", "").split(",") if u.strip()]
+TURN_TTL = int(os.environ.get("TURN_TTL", "21600"))   # 6 horas
+
+
+def servidores_ice():
+    lista = list(ICE)
+    if TURN_SECRET and TURN_URLS:
+        import base64
+        import hmac
+        import hashlib
+        usuario = f"{int(time.time()) + TURN_TTL}:mensajero"
+        clave = base64.b64encode(hmac.new(TURN_SECRET.encode(), usuario.encode(), hashlib.sha1).digest()).decode()
+        lista.append({"urls": TURN_URLS, "username": usuario, "credential": clave})
+    return lista
 
 # Tipos que se enrutan a un destinatario (señalización WebRTC y chat).
 DIRIGIDOS = {"chat", "oferta", "respuesta", "candidato", "llamada", "aceptar", "rechazar",
@@ -406,7 +424,8 @@ async def salud(request):
 
 
 async def config(request):
-    return web.json_response({"nodo": NODO, "iceServers": ICE})
+    return web.json_response({"nodo": NODO, "iceServers": servidores_ice()},
+                             headers={"Cache-Control": "no-store"})
 
 
 def version_web():
