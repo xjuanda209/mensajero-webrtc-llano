@@ -1,0 +1,34 @@
+@startuml
+!include estilo.iuml
+title Despliegue en Azure - usuarios reales
+node "Usuarios\n(PC con Wi-Fi, celular LTE)" as U
+node "Administrador\n(IP autorizada)" as ADM
+cloud "Azure - canadacentral\nrg-mensajero" as AZ {
+  node "NSG (firewall)\n80, 443, 3478, 49160-49200/udp: Internet\n22 y 8443: solo IP del administrador" as NSG
+  node "VM Standard_D2s_v3 (2 vCPU, 8 GB)\nUbuntu 24.04 - IP pública estática\nmensajero-llano.canadacentral.cloudapp.azure.com" as VM {
+    component "coturn\n3478 udp/tcp" as T
+    node "Incus 7 + Incus UI :8443\nred redmsg 10.77.0.0/24" as INC {
+      node "pasarela" as GW {
+        component "Caddy :443\nLet's Encrypt" as C
+      }
+      node "nodo1" as N1 {
+        component "aiohttp" as S1
+      }
+      node "nodo2" as N2 {
+        component "aiohttp" as S2
+      }
+    }
+    artifact "cloud-init:\ninstala Incus, coturn, Terraform\ny aplica infra/" as CI
+  }
+}
+artifact "Terraform (Windows)\ninfra/azure, provider azurerm" as TFA
+TFA ..> AZ : crea grupo, red, IP,\nNSG, VM y apagado diario
+CI ..> INC : terraform apply\n(provider lxc/incus)
+U --> NSG
+NSG --> C : HTTPS / WSS 443
+U ..> T : TURN (si no hay P2P directo)
+ADM --> INC : panel :8443\n(certificado de cliente)
+C --> S1
+C --> S2
+S1 <--> S2 : federación
+@enduml

@@ -1,32 +1,29 @@
 @startuml
 !include estilo.iuml
-title Diagrama de despliegue - local (VirtualBox) y nube (Azure)
-node "Navegador usuario A\n(PC, celular)" as NA
-node "Navegador usuario B\n(PC, celular)" as NB
-node "Equipo físico\n(portátil Windows 16 GB  |  servidor Azure)" as HW {
-  node "Ubuntu Server 24.04\n(VM VirtualBox  |  VM Azure B2s)" as OS {
-    node "Incus (daemon)\nred incusbr0 - DNS .incus" as INC {
-      node "pasarela\n(contenedor de sistema)" as GW {
-        component "Caddy :443" as C
-        component "coturn :3478" as T
+title Despliegue local - VirtualBox + Incus (desarrollo y pruebas)
+node "Windows (portátil)" as WIN {
+  node "Navegadores de prueba\n(Chrome / Edge)" as NAV
+  node "VirtualBox" as VB {
+    node "VM Ubuntu 24.04 'incus-host'\nenp0s8 = 192.168.56.20 (solo anfitrión)\nenp0s3 = NAT (Internet)" as OS {
+      node "Incus 7 + Incus UI (:8443)\nred redmsg 10.77.0.0/24 - DNS .incus" as INC {
+        node "pasarela" as GW {
+          component "Caddy :443\n(tls internal)" as C
+        }
+        node "nodo1.incus" as N1 {
+          component "aiohttp :8080" as S1
+        }
+        node "nodo2.incus" as N2 {
+          component "aiohttp :8080" as S2
+        }
       }
-      node "nodo1.incus\n(contenedor de sistema)" as N1 {
-        component "señalización\naiohttp :8080\n(systemd)" as S1
-      }
-      node "nodo2.incus\n(contenedor de sistema)" as N2 {
-        component "señalización\naiohttp :8080\n(systemd)" as S2
-      }
+      artifact "Terraform\n(infra/, provider lxc/incus)" as TF
     }
   }
 }
-artifact "Terraform + cloud-init\n(infra/)" as TF
-TF ..> INC : crea red, perfiles\ny contenedores
-NA --> C : HTTPS / WSS 443/tcp
-NB --> C : HTTPS / WSS 443/tcp
-NA ..> T : STUN/TURN 3478/udp
-NB ..> T : STUN/TURN 3478/udp
-C --> S1 : HTTP / WS 8080/tcp
-C --> S2 : HTTP / WS 8080/tcp
-S1 <--> S2 : WS 8080 /federacion\n(por nombre)
-NA <..> NB : WebRTC: SRTP (medios) y\nSCTP/DTLS (datos) sobre UDP
+TF ..> INC : red, perfil y\ncontenedores
+NAV --> C : https://192.168.56.20\n(proxy device 443 -> pasarela)
+NAV ..> INC : https://192.168.56.20:8443\n(certificado de cliente)
+C --> S1 : least_conn
+C --> S2 : least_conn
+S1 <--> S2 : federación\nWS /federacion
 @enduml

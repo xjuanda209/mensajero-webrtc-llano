@@ -1,39 +1,45 @@
 @startuml
 !include estilo.iuml
-title Diagrama de componentes - Mensajero WebRTC
+title Diagrama de componentes - Mensajero WebRTC (versión final)
 package "Navegador (interfaz web)" {
   [Interfaz\nindex.html + app.js] as UI
   [Captura de medios\ngetUserMedia / getDisplayMedia] as MED
-  [Chat y presencia] as CHAT
-  [Transferencia de archivos\nRTCDataChannel + SHA-256] as FT
-  [Conexión entre pares\nRTCPeerConnection\n(perfect negotiation)] as PC
-  [Cliente de señalización\nWebSocket] as WSC
+  [Chat 1:1 cifrado E2E\nECDH P-256 + AES-GCM] as E2E
+  [Salas en malla\n(hasta 4 personas)] as SALA
+  [Archivos\nRTCDataChannel + SHA-256] as FT
+  [Conexión entre pares\nRTCPeerConnection\n(perfect negotiation,\nreinicio ICE)] as PC
+  [Cliente de señalización\nWebSocket + reconexión] as WSC
 }
-package "Pasarela" {
-  [Proxy inverso HTTPS\n(Caddy)] as PROXY
-  [Servidor STUN/TURN\n(coturn)] as TURN
+package "pasarela (contenedor)" {
+  [Proxy inverso HTTPS\nCaddy: TLS + balanceo\nleast_conn] as PROXY
 }
-package "Nodo (nodo1 y nodo2)" {
+package "nodo1 / nodo2 (contenedores)" {
   [Servidor de señalización\nPython + aiohttp] as SRV
-  [Directorio de usuarios\ny salas] as DIR
-  [Enlace entre nodos\n(federación)] as FED
-  [Archivos estáticos\nde la interfaz] as STA
+  [Directorio, salas\ny claves de sesión] as DIR
+  [Federación entre nodos\n(gracia 20 s + cola)] as FED
+  [Credenciales TURN\ntemporales (HMAC)] as CRED
 }
-[Nodo remoto\n(el otro nodo)] as REM
+package "Anfitrión (VM)" {
+  [Servidor TURN\n(coturn)] as TURN
+  [Incus + Incus UI\n(panel :8443)] as INC
+}
+[Nodo par] as REM
 
 UI --> MED
-UI --> CHAT
+UI --> E2E
+UI --> SALA
 UI --> FT
-MED --> PC : pistas de audio/video
+MED --> PC : pistas audio/video
+SALA --> PC : una conexión por par
 FT --> PC : canal de datos
-CHAT --> WSC : mensajes y presencia
+E2E --> WSC : texto cifrado
 PC --> WSC : oferta / respuesta /\ncandidatos ICE
 WSC --> PROXY : WSS /ws (443)
-UI ..> PROXY : HTTPS (443)
-PC ..> TURN : STUN/TURN (3478)
 PROXY --> SRV : HTTP / WS (8080)
 SRV --> DIR
-SRV --> STA
 SRV --> FED
+SRV --> CRED
 FED <--> REM : WS /federacion
+PC ..> TURN : STUN/TURN 3478
+INC ..> SRV : administra los\ncontenedores
 @enduml

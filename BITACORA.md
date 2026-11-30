@@ -151,3 +151,22 @@ Una entrada por sesión de trabajo: fecha, tiempo dedicado, qué se hizo, proble
 **Problemas en la VM local**
 - Disco lleno (`No space left on device`) al instalar el Azure CLI: el volumen lógico solo usaba 9,8 de 13,25 GB. Se extendió con `lvextend` + `resize2fs` y se limitaron los registros del sistema a 200 MB (había 458 MB de journal acumulado).
 - Decisión: el Azure CLI y Terraform para Azure se ejecutan desde Windows, para no cargar la VM local.
+
+**Despliegue en Azure (29 nov) — problemas y solución**
+- La suscripción tiene la política *Allowed resource deployment regions*: solo chilecentral, brazilsouth, canadacentral, northcentralus y eastus2.
+- `SkuNotAvailable` (Capacity Restrictions) para toda la serie B probada (B2als_v2, B2s, B2ats_v2) en eastus2 y canadacentral: Azure no asignaba capacidad de esa familia a la suscripción de estudiante. Se resolvió probando tamaños en un ciclo de PowerShell con `terraform apply -var tamano_vm=...`; funcionó **Standard_D2s_v3** (2 vCPU, 8 GB) en **canadacentral**.
+- Al cambiar de región, Terraform no detectó que la subred se había borrado junto con la red virtual (su nombre no cambió) → `InvalidResourceReference`. Se corrigió con `terraform apply -replace=azurerm_subnet.subred`. Después, ejecuciones simultáneas y un borrado incompleto desincronizaron el estado (`already exists`); se resolvió borrando el grupo de recursos (`az group delete`) y el estado local, y creando todo de nuevo desde una sola terminal.
+- Resultado: VM `vm-mensajero` con IP pública y DNS `mensajero-llano.canadacentral.cloudapp.azure.com`; apagado automático a las 23:00.
+- **La app no cargaba en Azure (`ERR_CONNECTION_CLOSED`).** Diagnóstico: el puerto 443 llegaba a la VM, pero en la pasarela `caddy.service` no existía, y los nodos tampoco tenían el servidor corriendo. El log de cloud-init mostraba que `apt` agotó el tiempo: el DNS devolvía direcciones IPv6 de los espejos de Ubuntu y la red `redmsg` no tiene IPv6. Solución inmediata: `Acquire::ForceIPv4 "true"` en los tres contenedores, `cloud-init clean` y reinicio → caddy y mensajero `active`. Corrección permanente: las plantillas de cloud-init de `infra/` fuerzan IPv4 en apt desde el primer arranque.
+
+---
+
+## Sesión 8 — 29 de noviembre de 2026 (pruebas reales en Azure y documento final)
+
+**Qué se hizo**
+- Pruebas con usuarios reales contra Azure: PC en Wi-Fi y celulares con LTE; certificado de Let's Encrypt válido; sala de 4 funcionando y panel Incus UI en la nube (evidencias en `docs/capturas/azure_*`).
+- Primer intento de sala de 4 con varias ventanas en el mismo PC: videos en negro. Causa probable: varias ventanas y navegadores compitiendo por la misma webcam en un equipo muy cargado; con dispositivos distintos funcionó.
+- Interfaz de la sala: el video ya no se recorta (`object-fit: contain`, se ve completo el video vertical del celular), en pantallas anchas el chat de la sala pasa a una columna lateral, en celular los cuadros van de 2 en 2 en vertical y cada cuadro muestra "Conectando…" con un indicador hasta que llega el video.
+- UML actualizado: componentes, despliegue local, despliegue en Azure (nuevo), secuencia de llamada según el código final y secuencia del cifrado E2E (nueva).
+- Documento final (`docs/documento_final.pdf`, 11 páginas): alcance, arquitectura, manual técnico (repositorio, despliegue local y en Azure, protocolo, cliente y seguridad, Incus UI, pruebas, problemas y soluciones), manual de usuario con capturas y explicación con UML.
+- Guía de estudio de Incus UI para la sustentación.

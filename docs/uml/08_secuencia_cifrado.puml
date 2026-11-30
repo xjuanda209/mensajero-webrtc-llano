@@ -1,0 +1,29 @@
+@startuml
+!include estilo.iuml
+title Chat 1:1 cifrado de extremo a extremo y código de seguridad
+actor Ana
+participant "Navegador A" as A
+participant "Servidor\n(nodos)" as S
+participant "Navegador B" as B
+actor Beto
+note over A, B : al entrar, cada pestaña genera un par ECDH P-256\n(la clave privada no es exportable y nunca sale del navegador)
+Ana -> A : abre el chat con Beto
+A -> S : {tipo:"clave", para:"beto", datos:{pub: A_pub, resp:false}}
+S -> B : reenvío (solo ve la clave pública)
+B -> B : ECDH(B_priv, A_pub) -> HKDF-SHA-256 -> clave AES-256
+B -> S : {tipo:"clave", para:"ana", datos:{pub: B_pub, resp:true}}
+S -> A : reenvío
+A -> A : ECDH(A_priv, B_pub) -> HKDF -> la misma clave AES-256
+Ana -> A : escribe "hola"
+A -> A : AES-GCM(iv aleatorio, aad "ana>beto")
+A -> S : {tipo:"chat", datos:{cifrado, iv}}
+note right of S : el log del servidor muestra\n[cifrado E2E, N car.]
+S -> B : reenvío
+B -> B : descifra y verifica
+B -> Beto : "hola"
+== Verificación ==
+A -> Ana : código = SHA-256(ana:A_pub | beto:B_pub)\n12 grupos de 5 cifras
+B -> Beto : el mismo código
+Ana -> Beto : comparan el código en persona o por llamada
+note over Ana, Beto : si coinciden, nadie (ni el servidor) sustituyó las claves
+@enduml

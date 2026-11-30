@@ -224,7 +224,7 @@ class Par {
       const flujo0 = e.streams[0] || new MediaStream([e.track]);
       if (S.sala && S.sala.miembros.has(this.nombre)) {
         const v = qs(`.tile[data-u="${CSS.escape(this.nombre)}"] video`);
-        if (v) { v.srcObject = flujo0; v.parentElement.querySelector(".espera")?.remove(); }
+        if (v) { v.srcObject = flujo0; prepararVideoTile(v); }
         return;
       }
       if (!S.llamada || S.llamada.con !== this.nombre) return;
@@ -236,6 +236,9 @@ class Par {
       const st = pc.connectionState;
       textoConexion(this);
       if (st === "connected" && S.sala && S.sala.miembros.has(this.nombre)) ajustarBitrate();
+      if (S.sala && S.sala.miembros.has(this.nombre)) estadoTile(this.nombre, {
+        new: "Conectando…", connecting: "Conectando…", disconnected: "Reconectando…",
+        failed: "Buscando otra ruta…", connected: null, closed: null }[st]);
       // Autorrecuperación: si la ruta P2P se cae (red, CPU saturada), reiniciar ICE en lugar de obligar a recargar.
       clearTimeout(this.timerIce);
       if (st === "disconnected") this.timerIce = setTimeout(() => { if (pc.connectionState === "disconnected") pc.restartIce(); }, 3000);
@@ -770,6 +773,22 @@ function quitarMiembro(usuario) {
   const p = S.pares.get(usuario); if (p) p.quitarMedios();
   pintarGrupo(); ajustarBitrate();
 }
+// Aviso sobre el cuadro de cada participante mientras su video no llega (en vez de un cuadro negro).
+function estadoTile(nombre, texto) {
+  const t = qs(`.tile[data-u="${CSS.escape(nombre)}"]`); if (!t) return;
+  let e = t.querySelector(".espera");
+  const v = t.querySelector("video");
+  const viendo = v && v.srcObject && v.readyState >= 2 && !v.paused;
+  if (!texto) { if (viendo && e) e.remove(); return; }
+  if (!e) { e = t.ownerDocument.createElement("div"); e.className = "espera"; t.appendChild(e); }
+  e.textContent = texto;
+}
+function prepararVideoTile(v) {
+  const quitar = () => v.parentElement?.querySelector(".espera")?.remove();
+  v.addEventListener("playing", quitar, { once: true });
+  v.play().catch(() => {});      // Safari/iPhone: arrancar la reproducción explícitamente
+  if (v.readyState >= 2 && !v.paused) quitar();
+}
 function pintarGrupo() {
   if (!S.sala) return;
   const g = $("grupo");
@@ -782,10 +801,10 @@ function pintarGrupo() {
     const t = doc.createElement("div");
     t.className = "tile" + (u === S.yo ? " propio" : ""); t.dataset.u = u;
     const nodo = u === S.yo ? S.nodo : S.sala.miembros.get(u);
-    t.innerHTML = `<video autoplay playsinline ${u === S.yo ? "muted" : ""}></video><span class="etq">${esc(u === S.yo ? u + " (tú)" : u)} · ${esc(nodo || "")}</span>${u === S.yo ? "" : '<div class="espera">Conectando…</div>'}`;
+    t.innerHTML = `<video autoplay playsinline ${u === S.yo ? "muted" : ""}></video><span class="etq">${esc(u === S.yo ? u + " (tú)" : u)} · ${esc(nodo || "")}</span>${u === S.yo ? "" : '<div class="espera"><i class="giro"></i>Conectando…</div>'}`;
     if (u === S.yo) t.querySelector("video").srcObject = S.sala.pantalla ? new MediaStream([S.sala.pantalla]) : S.sala.local;
     else { const p = S.pares.get(u); const r = p && p.pc.getReceivers().map((x) => x.track).filter((x) => x && x.readyState === "live");
-      if (r && r.length) { t.querySelector("video").srcObject = new MediaStream(r); t.querySelector(".espera")?.remove(); } }
+      if (r && r.length) { const v = t.querySelector("video"); v.srcObject = new MediaStream(r); prepararVideoTile(v); } }
     g.appendChild(t);
   }
   // distribución: cuadrícula; quien comparte pantalla ocupa la fila superior completa

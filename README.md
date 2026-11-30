@@ -93,7 +93,7 @@ Opcional, para evitar la advertencia del certificado: `incus file pull pasarela/
 
 ## Despliegue en Azure (usuarios reales)
 
-`infra/azure/` crea con Terraform (`azurerm`) una VM Ubuntu 24.04 (Standard_B2als_v2: 2 vCPU, 4 GB) con IP pública y nombre DNS `<etiqueta>.<region>.cloudapp.azure.com`. Al arrancar, cloud-init:
+`infra/azure/` crea con Terraform (`azurerm`) una VM Ubuntu 24.04 (Standard_D2s_v3: 2 vCPU, 8 GB, región canadacentral) con IP pública y nombre DNS `<etiqueta>.<region>.cloudapp.azure.com`. Al arrancar, cloud-init:
 
 1. instala **Incus + Incus UI** (repo Zabbly) y registra el certificado del navegador;
 2. instala y configura **coturn** (TURN en 3478 UDP/TCP, relevo 49160-49200/UDP) con credenciales temporales (`use-auth-secret`);
@@ -116,6 +116,13 @@ terraform apply
 La instalación dentro de la VM tarda 8-15 minutos (`terraform output ver_progreso`). Encender/apagar: `terraform output encender_apagar`. Borrar todo: `terraform destroy`.
 
 Credenciales TURN: el servidor de señalización entrega en `/config` un usuario `expiración:mensajero` y una clave `HMAC-SHA1(secreto, usuario)` válida 6 horas; el secreto nunca llega al navegador.
+
+## Documentación
+
+- [Informe de investigación](docs/informe_investigacion.pdf)
+- [Documento final: manual técnico, manual de usuario y UML](docs/documento_final.pdf)
+- [Bitácora](BITACORA.md)
+- Aplicación en Azure: https://mensajero-llano.canadacentral.cloudapp.azure.com
 
 ## Panel de control (Incus UI)
 

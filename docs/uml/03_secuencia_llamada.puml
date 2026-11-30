@@ -8,33 +8,32 @@ participant "nodo2" as N2
 participant "Navegador B" as B
 actor Beto
 participant "STUN/TURN" as T
-Ana -> A : clic en "Llamar"
+Ana -> A : clic en "Videollamada" (o "Llamada de voz")
 A -> A : getUserMedia({audio, video})
-A -> A : addTrack(); createOffer();\nsetLocalDescription(oferta)
-A -> N1 : {tipo:"oferta", de:"ana", para:"beto", sdp}
-N1 -> N2 : reenvío por federación\n(beto está en nodo2)
-N2 -> B : {tipo:"oferta", ...}
-B -> Beto : "Ana te está llamando"
-Beto -> B : clic en "Contestar"
-B -> B : setRemoteDescription(oferta);\ngetUserMedia; addTrack()
-B -> B : createAnswer();\nsetLocalDescription(respuesta)
-B -> N2 : {tipo:"respuesta", para:"ana", sdp}
-N2 -> N1 : reenvío
-N1 -> A : {tipo:"respuesta", ...}
-A -> A : setRemoteDescription(respuesta)
+A -> N1 : {tipo:"llamada", para:"beto", datos:{voz:false}}
+N1 -> N2 : reenvío por federación (beto está en nodo2)
+N2 -> B : {tipo:"llamada"}
+B -> Beto : "Ana te está videollamando"
+Beto -> B : "Contestar"
+B -> B : getUserMedia; addTrack()
+B -> N2 : {tipo:"aceptar", para:"ana"}
+N2 -> N1
+N1 -> A : {tipo:"aceptar"}
+A -> A : addTrack()
+note over A, B : negotiationneeded en ambos lados -> perfect negotiation\n(el lado "polite" cede si chocan las ofertas)
+A -> N1 : {tipo:"oferta", sdp}
+N1 -> N2
+N2 -> B : setRemoteDescription; createAnswer
+B -> N2 : {tipo:"respuesta", sdp}
+N2 -> N1
+N1 -> A : setRemoteDescription
 par Trickle ICE
-  A -> T : Binding request (STUN)
-  T --> A : IP pública reflejada
-  A -> N1 : {tipo:"candidato", para:"beto"}
+  A -> T : STUN: ¿cuál es mi IP pública?
+  T --> A : candidato srflx (o relay por TURN)
+  A -> N1 : {tipo:"candidato"}
   N1 -> N2
   N2 -> B : addIceCandidate()
-else
-  B -> N2 : {tipo:"candidato", para:"ana"}
-  N2 -> N1
-  N1 -> A : addIceCandidate()
 end
-A <-> B : comprobaciones de conectividad ICE
-A <-> B : handshake DTLS
-A <-> B : audio y video cifrados (SRTP), directo entre pares
-note over N1, N2 : Los servidores solo transportan la señalización;\nlos medios no pasan por ellos (salvo relay TURN)
+A <-> B : DTLS + SRTP sobre UDP (medios P2P)
+note over A, B : si a los 6 s no conecta: restartIce();\nsi sigue sin conectar, se rehace la RTCPeerConnection
 @enduml

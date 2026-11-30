@@ -171,12 +171,14 @@ video.miniatura { cursor: default; object-fit: contain; background: #000; }
 .vacio-mini { padding: 4px 16px 10px; color: var(--gris); font-size: 12.5px; }
 .grupo { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 8px; background: #0b141a; grid-auto-rows: minmax(0, 1fr); }
 .tile { position: relative; background: #1f2c33; border-radius: 8px; overflow: hidden; min-height: 0; }
-.tile video { width: 100%; height: 100%; object-fit: cover; display: block; background: #1f2c33; }
+.tile video { width: 100%; height: 100%; object-fit: contain; display: block; background: #111b21; }
 .tile.propio video { transform: scaleX(-1); }
 .tile.pantalla video, .tile.presentando video { object-fit: contain; transform: none; }
 .tile .etq { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.55); color: #fff; font-size: 12.5px; padding: 3px 9px; border-radius: 10px; }
 .tile.presentando { outline: 3px solid var(--verde); }
-.tile .espera { position: absolute; inset: 0; display: grid; place-items: center; color: #aebac1; font-size: 13px; }
+.tile .espera { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: #aebac1; font-size: 13px; background: #1f2c33; }
+.giro { width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(174,186,193,.25); border-top-color: #00a884; animation: girar 0.9s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
 .barra-sala { display: flex; justify-content: center; gap: 10px; padding: 10px; background: #0b141a; flex-shrink: 0; flex-wrap: wrap; }
 .ctl.oscuro { background: #2a3942; }
 .chat-sala { flex: 0 0 120px; padding: 8px 16px; }
@@ -217,3 +219,23 @@ video.miniatura { cursor: default; object-fit: contain; background: #000; }
 .cuerpo-flotante .ctl { padding: 6px 11px; font-size: 12.5px; }
 .marcador-flotante { flex: 1; min-height: 160px; background: #0b141a; color: #aebac1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 14px; }
 .marcador-flotante.compacto { flex: 0 0 auto; min-height: 0; flex-direction: row; padding: 10px 16px; }
+
+/* sala: el video ocupa toda la altura y el chat va en una columna al lado (pantallas anchas) */
+@media (min-width: 1000px) {
+  #vistaSala:not(.oculto) { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto minmax(0, 1fr) auto; }
+  #vistaSala > .cab-chat { grid-column: 1 / -1; }
+  #vistaSala > .bloque-sala, #vistaSala > .marcador-flotante { grid-column: 1; grid-row: 2 / 4; }
+  #vistaSala > .chat-sala { grid-column: 2; grid-row: 2; flex: none; border-left: 1px solid #d1d7db; padding: 10px 12px; }
+  #vistaSala > .redactor { grid-column: 2; grid-row: 3; border-left: 1px solid #d1d7db; }
+  #vistaSala .chat-sala .burbuja { max-width: 100%; }
+}
+/* celular: cuadros verticales de 2 en 2, con desplazamiento */
+@media (max-width: 760px) {
+  .grupo { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: auto; overflow-y: auto; align-content: start; }
+  .grupo .tile { aspect-ratio: 3 / 4; }
+  .grupo .tile.presentando { aspect-ratio: 16 / 10; }
+  .barra-sala { gap: 6px; padding: 8px; }
+  .barra-sala .ctl { padding: 7px 10px; font-size: 12.5px; }
+  .chat-sala { flex: 0 0 90px; }
+  #btnFlotanteSala { display: none; }
+}
